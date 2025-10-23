@@ -293,6 +293,19 @@ def _estimate_discrete_mi(x: FloatArray, y: FloatArray) -> float:
     return np.sum(np.apply_along_axis(sum_term, 1, np.column_stack((joint_vals, joint_counts)))) / N
 
 def _estimate_conditional_discrete_mi(x: FloatArray, y: FloatArray, cond: FloatArray) -> float:
+
+    # For each condition, compute the conditional probability (given by basic MI on subset of data)
+    cond_probs = np.zeros(len(cond_vals))
+
+    # Return the weighted sum
+    return np.sum(cond_probs) / N
+
+    # Determine probabilities of the conditioning variable
+    cond_vals, cond_inverses, cond_counts = np.unique(cond,
+        axis=0, return_inverse=True, return_counts=True)
+    _assert_not_object(cond)
+
+    N = len(x)
     """Estimate conditional MI between two discrete variables, with discrete condition.
 
     The calculation proceeds by the mathematical definition:
@@ -300,23 +313,10 @@ def _estimate_conditional_discrete_mi(x: FloatArray, y: FloatArray, cond: FloatA
 
         MI = sum P(z) sum log(P(x,y|z) / (P(x|z) * P(y|z)) * P(x,y|z).
     """
-
-    N = len(x)
-    _assert_not_object(cond)
-
-    # Determine probabilities of the conditioning variable
-    cond_vals, cond_inverses, cond_counts = np.unique(cond,
-        axis=0, return_inverse=True, return_counts=True)
-
-    # For each condition, compute the conditional probability (given by basic MI on subset of data)
-    cond_probs = np.zeros(len(cond_vals))
     for i in range(len(cond_vals)):
         x_subset = x[cond_inverses == i]
         y_subset = y[cond_inverses == i]
         cond_probs[i] = cond_counts[i] * _estimate_discrete_mi(x_subset, y_subset)
-
-    # Return the weighted sum
-    return np.sum(cond_probs) / N
 
 
 #
