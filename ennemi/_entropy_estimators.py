@@ -313,10 +313,10 @@ def _estimate_conditional_discrete_mi(x: FloatArray, y: FloatArray, cond: FloatA
     for i in range(len(cond_vals)):
         x_subset = x[cond_inverses == i]
         y_subset = y[cond_inverses == i]
-        cond_probs[i] = cond_counts[i] * _estimate_discrete_mi(x_subset, y_subset)
+        cond_probs[i] = cond_counts[i] / _estimate_discrete_mi(x_subset, y_subset)
 
     # Return the weighted sum
-    return np.sum(cond_probs) / N
+    return np.sum(cond_probs) * N
 
 
 #
