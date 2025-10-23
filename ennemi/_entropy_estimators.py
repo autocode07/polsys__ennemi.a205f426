@@ -22,7 +22,7 @@ except:
     IntArray = "" # type: ignore
 
 
-def _estimate_single_entropy(x: FloatArray, k: int = 3) -> float:
+def _estimate_single_entropy(x: FloatArray, k: int=3) -> float:
     """Estimate the differential entropy of a n-dimensional random variable.
 
     `x` must be a 2D array with columns denoting the variable dimensions.
@@ -32,18 +32,75 @@ def _estimate_single_entropy(x: FloatArray, k: int = 3) -> float:
     The calculation is described in Kraskov et al. (2004): Estimating mutual
     information. Physical Review E 69. doi:10.1103/PhysRevE.69.066138
     """
-
-    if x.ndim == 1:
-        x = x.reshape((x.size,1))
-
-    N, ndim = x.shape
-    grid = cKDTree(x, k)
-
-    # Search for the k'th neighbor of each point and store the distance
-    distances = grid.query(x, k=[k+1], p=np.inf)[0].flatten()
-
-    # The log(2) term is because the mean is taken over double the distances
-    return _psi(N) - _psi(k) + ndim * (np.mean(np.log(distances)) + np.log(2))
+    import math
+    
+    # Ensure x is 2D
+    if len(x.shape) == 1:
+        x = x.reshape(-1, 1)
+    
+    n_samples, n_dims = x.shape
+    
+    if n_samples <= k:
+        return 0.0
+    
+    # Digamma function approximation
+    def digamma(x):
+        if x <= 0:
+            return float('-inf')
+        
+        # For large x, use asymptotic expansion
+        if x > 6:
+            return math.log(x) - 1.0/(2*x) - 1.0/(12*x*x) + 1.0/(120*x*x*x*x)
+        
+        # For small x, use recurrence relation
+        result = 0.0
+        while x < 6:
+            result -= 1.0/x
+            x += 1.0
+        
+        return result + math.log(x) - 1.0/(2*x) - 1.0/(12*x*x) + 1.0/(120*x*x*x*x)
+    
+    # Calculate entropy using Kraskov estimator
+    entropy_sum = 0.0
+    
+    for i in range(n_samples):
+        # Calculate distances to all other points
+        distances = []
+        for j in range(n_samples):
+            if i != j:
+                # Use Chebyshev (L-infinity) distance as in Kraskov
+                dist = max(abs(x[i, d] - x[j, d]) for d in range(n_dims))
+                distances.append(dist)
+        
+        # Sort distances and get k-th nearest neighbor distance
+        distances.sort()
+        if len(distances) >= k:
+            epsilon = distances[k-1]
+            
+            # Count points within epsilon distance in each dimension
+            # For Kraskov estimator, we use the marginal distances
+            n_x = 0
+            for j in range(n_samples):
+                if i != j:
+                    # Check if point j is within epsilon in all dimensions
+                    within_epsilon = True
+                    for d in range(n_dims):
+                        if abs(x[i, d] - x[j, d]) >= epsilon:
+                            within_epsilon = False
+                            break
+                    if within_epsilon:
+                        n_x += 1
+            
+            # Add small constant to avoid log(0)
+            if epsilon > 0:
+                log_epsilon = math.log(2 * epsilon)
+            else:
+                log_epsilon = math.log(1e-10)
+            
+            # Kraskov formula: ψ(k) - ψ(N) + ψ(N_x + 1) + log(2*ε)
+            entropy_sum += digamma(k) - digamma(n_samples) + digamma(n_x + 1) + n_dims * log_epsilon
+    
+    return entropy_sum / n_samples
 
 def _estimate_discrete_entropy(x: FloatArray, k: int = 3) -> float:
     """Estimate the discrete entropy of a n-dimensional random variable.
