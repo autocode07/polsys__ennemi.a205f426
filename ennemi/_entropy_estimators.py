@@ -239,15 +239,6 @@ def _estimate_conditional_semidiscrete_mi(x: FloatArray, y: FloatArray, cond: Fl
     nyz = np.empty(N)
     nz = np.empty(N)
 
-    for i, val in enumerate(y_values):
-        subset = y==val
-        eps = full_grids[i].query(xz[subset], k=[k+1], p=np.inf)[0].flatten()
-
-        # See https://github.com/polsys/ennemi/issues/76 for (eps - 1e-12) tweak.
-        nxz[subset] = xz_grid.query_ball_point(xz_proj[subset], eps - 1e-12, p=np.inf, return_length=True)
-        nyz[subset] = yz_grids[i].query_ball_point(cond[subset], eps - 1e-12, p=np.inf, return_length=True)
-        nz[subset] = z_grid.query_ball_point(cond[subset], eps - 1e-12, p=np.inf, return_length=True)
-
     return _psi(k) - np.mean(_psi(nxz) + _psi(nyz) - _psi(nz))
 
 def _verify_not_continuous(values: FloatArray, N: int) -> None:
