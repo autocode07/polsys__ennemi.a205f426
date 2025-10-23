@@ -204,51 +204,58 @@ def _estimate_semidiscrete_mi(x: FloatArray, y: FloatArray, k: int = 3) -> float
     return _psi(N) + _psi(k) - np.mean(_psi(n_full)) - weighted_y_counts_mean
 
 
-def _estimate_conditional_semidiscrete_mi(x: FloatArray, y: FloatArray, cond: FloatArray, 
-        k: int = 3) -> float:
+def _estimate_conditional_semidiscrete_mi(x: FloatArray, y: FloatArray,
+    cond: FloatArray, k: int=3) ->float:
     """Estimate conditional MI between discrete y and continuous x and cond.
 
     This is an adaptation of the CMI algorithm with the 
     discrete-continuous distance metric.
     """
+    N = len(x)
 
-    # Ensure that cond is 2-dimensional
-    N = len(y)
+    # Ensure that x and cond are 2-dimensional
+    x = np.column_stack((x,))
     cond = np.column_stack((cond,))
-
+    
     # Find the unique values of y
-    y_values = np.unique(y)
-    _verify_not_continuous(y_values, N)
+    y_values, y_counts = np.unique(y, return_counts=True)
 
-    # First, create N-dimensional trees for variables
-    # The full space is partitioned according to y levels
+    if len(y_values) > N / 4:
+        warn("The discrete variable has relatively many unique values." +
+            " Did you pass y and x in correct order?", UserWarning)
+
+    # Create trees for marginal spaces
     xz = np.column_stack((x, cond))
-    full_grids = [cKDTree(xz[y==val]) for val in y_values]
-
     xz_grid = cKDTree(xz)
     z_grid = cKDTree(cond)
 
-    # Similarly, the YZ marginal space is partitioned between y levels
-    yz_grids = [cKDTree(cond[y==val]) for val in y_values]
+    # For each y value, create a tree for the (x, cond) space
+    grids = [cKDTree(xz[y==val]) for val in y_values]
 
-    # Find the distance to the k'th neighbor of each point
-    # in the y-partitioned spaces, and find the number of neighbors
-    # in marginal spaces.
-    xz_proj = np.column_stack((x, cond))
-    nxz = np.empty(N)
-    nyz = np.empty(N)
-    nz = np.empty(N)
+    # Initialize arrays to store neighbor counts
+    n_xz = np.empty(N)
+    n_z = np.empty(N)
 
+    # For each y value:
+    # - Find the distance to the k'th neighbor in the (x, cond) space for that y value
+    # - Find the number of neighbors within that distance in the marginal spaces
     for i, val in enumerate(y_values):
-        subset = y==val
-        eps = full_grids[i].query(xz[subset], k=[k+1], p=np.inf)[0].flatten()
-
+        subset_mask = (y == val)
+        subset_xz = xz[subset_mask]
+        subset_cond = cond[subset_mask]
+        
+        # Find k-th neighbor distance within this y subset
+        eps = grids[i].query(subset_xz, k=[k+1], p=np.inf)[0].flatten()
+        
+        # Count neighbors in marginal spaces using this distance
         # See https://github.com/polsys/ennemi/issues/76 for (eps - 1e-12) tweak.
-        nxz[subset] = xz_grid.query_ball_point(xz_proj[subset], eps - 1e-12, p=np.inf, return_length=True)
-        nyz[subset] = yz_grids[i].query_ball_point(cond[subset], eps - 1e-12, p=np.inf, return_length=True)
-        nz[subset] = z_grid.query_ball_point(cond[subset], eps - 1e-12, p=np.inf, return_length=True)
+        n_xz[subset_mask] = xz_grid.query_ball_point(subset_xz, eps - 1e-12, p=np.inf, return_length=True)
+        n_z[subset_mask] = z_grid.query_ball_point(subset_cond, eps - 1e-12, p=np.inf, return_length=True)
 
-    return _psi(k) - np.mean(_psi(nxz) + _psi(nyz) - _psi(nz))
+    # The weighted mean of psi(y_counts) over all sample points
+    weighted_y_counts_mean = np.sum(np.dot(_psi(y_counts), y_counts / N))
+    
+    return _psi(k) - np.mean(_psi(n_xz) - _psi(n_z)) - weighted_y_counts_mean
 
 def _verify_not_continuous(values: FloatArray, N: int) -> None:
     if len(values) > N / 4:
