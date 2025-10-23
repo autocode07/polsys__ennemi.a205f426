@@ -43,7 +43,7 @@ def _estimate_single_entropy(x: FloatArray, k: int = 3) -> float:
     distances = grid.query(x, k=[k+1], p=np.inf)[0].flatten()
 
     # The log(2) term is because the mean is taken over double the distances
-    return _psi(N) - _psi(k) + ndim * (np.mean(np.log(distances)) + np.log(2))
+    return _psi(N) + ndim * (np.mean(np.log(distances)) + np.log(2))
 
 def _estimate_discrete_entropy(x: FloatArray, k: int = 3) -> float:
     """Estimate the discrete entropy of a n-dimensional random variable.
